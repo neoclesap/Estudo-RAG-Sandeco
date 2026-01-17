@@ -1,48 +1,68 @@
+from memory import Memory
+
 class Augmentation:
-    def __init__(self):
-        pass
+    def __init__(self, talk_id):
+        self.talk_id = talk_id
+        # Inicializa a memória conectada ao Redis
+        self.memory = Memory()
+        self.prompt = ""
 
-    @staticmethod
-    def generate_prompt(query_text, search_results):
-        """
-        Gera o prompt para o LLM combinando a pergunta e o contexto recuperado.
-        Aceita tanto lista de strings quanto lista de dicionários (do novo Retriever).
-        """
+    def generate_prompt(self, query_text, chunks):
+        separador = "\n"
         
-        contexto_formatado = ""
+        # 1. Formata os chunks (Conhecimento)
+        chunks_formatados = ""
+        if chunks:
+            for chunk in chunks:
+                texto = chunk.get('text', '')
+                chunks_formatados += f"{texto}\n\n"
+
+        # 2. Recupera histórico do Redis
+        historico_lista = self.memory.get_conversation(self.talk_id)
+        historico_formatado = ""
         
-        # Itera sobre os resultados para formatar um bloco de texto organizado
-        if search_results:
-            for i, item in enumerate(search_results):
-                # Se for o formato novo (Dicionário com metadados)
-                if isinstance(item, dict):
-                    texto = item.get('text', '')
-                    fonte = item.get('source', 'Desconhecido')
-                    contexto_formatado += f"--- TRECHO {i+1} (Fonte: {fonte}) ---\n{texto}\n\n"
-                
-                # Se for o formato antigo (Apenas String)
-                else:
-                    contexto_formatado += f"--- TRECHO {i+1} ---\n{item}\n\n"
+        if historico_lista:
+            # O Redis salva a mais nova no índice 0. 
+            # Pegamos as 6 últimas e invertemos [::-1] para ficar cronológico (Antiga -> Nova)
+            recentes = historico_lista[:6][::-1]
+            for msg in recentes:
+                role = "USER" if msg['role'] == 'user' else "SYSTEM"
+                historico_formatado += f"{role}: {msg['content']}\n"
         else:
-            contexto_formatado = "Nenhum contexto relevante encontrado."
+            historico_formatado = "Nenhum histórico anterior."
 
-        # Monta o Prompt Final
-        prompt = f"""
-Você é um assistente de IA especializado. Sua tarefa é responder à pergunta do usuário com base EXCLUSIVAMENTE no contexto fornecido abaixo.
+        # 3. Monta o Prompt Final (Estrutura do Livro - Pág 57/58)
+        self.prompt = f"""
+Responda em pt-br e em markdown.
+Abaixo está a query do usuário delimitada por <query>.
+Use apenas o conhecimento dos chunks delimitados por <chunks>.
+Tenha em mente o histórico das conversas anteriores delimitado por <historico>.
 
-<instrucoes>
-1. Responda em português do Brasil (pt-br).
-2. Use formatação Markdown (negrito, listas) para facilitar a leitura.
-3. Cite a fonte da informação (Ex: "Segundo o documento X...") sempre que possível.
-4. Se a resposta não estiver no contexto, diga estritamente: "Desculpe, não encontrei essa informação nos documentos fornecidos." Não invente nada.
-</instrucoes>
+Combine as informações para responder a query de forma unificada.
+A prioridade das informações são: 1. Query, 2. Chunks, 3. Histórico.
 
-<contexto>
-{contexto_formatado}
-</contexto>
+Se o conhecimento não for suficiente, responda apenas que não tem conhecimento suficiente.
 
-<pergunta>
+<chunks>
+{chunks_formatados}
+</chunks>
+
+<historico>
+{historico_formatado}
+</historico>
+
+<query>
 {query_text}
-</pergunta>
+</query>
 """
-        return prompt
+        return self.prompt
+
+    def add_memory(self, user_query, llm_response):
+        # Salva a interação (Pergunta + Resposta) no Redis
+        try:
+            self.memory.add_memory(self.talk_id, "user", user_query)
+            self.memory.add_memory(self.talk_id, "system", llm_response)
+            return True
+        except Exception as e:
+            print(f"Erro ao salvar memória: {e}")
+            return False
