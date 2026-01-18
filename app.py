@@ -1,99 +1,92 @@
 import streamlit as st
-import uuid
+import time
+from agentRAG.agenticRAG import AgentRAG
 from retriever import Retriever
 from augmentation import Augmentation
 from generation import Generation
 
-# Configuração da página (Título e Ícone)
-st.set_page_config(page_title="RAG com Memória", page_icon="🧠", layout="wide")
+# --- CONFIGURAÇÃO DA PÁGINA ---
+st.set_page_config(
+    page_title="Jornada RAG - Assistente Jurídico",
+    page_icon="⚖️",
+    layout="centered"
+)
 
-st.title("🧠 RAG com Memória (Sandeco + Redis)")
-st.caption("Arquitetura do Capítulo 3: Persistência de dados com Docker/Redis")
+# Cabeçalho
+st.title("⚖️ Assistente Jurídico & Científico")
+st.markdown("Faça perguntas sobre **Direito Constitucional** ou **Artigos Científicos**.")
+st.divider()
 
-# --- 1. Gestão da Sessão (TALK_ID) ---
-# O Streamlit roda o código todo a cada clique. Precisamos "lembrar" quem é o usuário.
-if "talk_id" not in st.session_state:
-    # Cria um ID único para essa sessão (ex: user_a1b2c3)
-    st.session_state.talk_id = f"user_{str(uuid.uuid4())[:6]}"
+# --- MEMÓRIA DA SESSÃO ---
+# Inicializa a lista de mensagens se ela ainda não existir
+if "messages" not in st.session_state:
+    st.session_state.messages = []
 
-# Mostra o ID na barra lateral (útil para debug)
-st.sidebar.info(f"🆔 ID da Sessão:\n{st.session_state.talk_id}")
+# Exibe o histórico de mensagens anterior
+for message in st.session_state.messages:
+    with st.chat_message(message["role"]):
+        st.markdown(message["content"])
 
-# Botão para limpar a memória do Redis
-if st.sidebar.button("🗑️ Limpar Memória"):
-    # Cria uma instância temporária só para apagar
-    temp_aug = Augmentation(st.session_state.talk_id)
-    temp_aug.memory.delete_conversation(st.session_state.talk_id)
-    st.success("Memória apagada!")
-    st.rerun() # Recarrega a página
+# --- INTERAÇÃO COM O USUÁRIO ---
+if prompt := st.chat_input("Digite sua dúvida aqui..."):
+    # 1. Exibe a pergunta do usuário na tela
+    st.chat_message("user").markdown(prompt)
+    # Salva no histórico
+    st.session_state.messages.append({"role": "user", "content": prompt})
 
-# --- 2. Inicialização dos Sistemas (Cache) ---
-# Usamos @st.cache_resource para não recarregar o modelo/banco a cada clique
-@st.cache_resource
-def get_systems():
-    # Inicializa o Retriever com a coleção criada no Cap. 2
-    # Nota: Se sua coleção tiver outro nome, ajuste aqui (ex: "synthetic_dataset_papers")
-    retriever = Retriever(collection_name="documentos_rag") 
-    
-    # Inicializa o Generation com o Gemini
-    generation = Generation(model="gemini-2.5-flash")
-    
-    return retriever, generation
-
-try:
-    retriever_sys, generation_sys = get_systems()
-    
-    # O Augmentation precisa ser recriado sempre para pegar o talk_id atual
-    augmentation_sys = Augmentation(talk_id=st.session_state.talk_id)
-
-except Exception as e:
-    st.error(f"❌ Erro ao iniciar sistemas: {e}")
-    st.info("Dica: Verifique se o Docker está rodando com 'docker-compose up -d'")
-    st.stop()
-
-# --- 3. Exibir Histórico (Lê do Redis) ---
-# Recupera o histórico direto do Redis através da classe Augmentation
-historico = augmentation_sys.memory.get_conversation(st.session_state.talk_id)
-
-if historico:
-    # O Redis salva [Nova, Antiga...]. Invertemos [::-1] para mostrar [Antiga -> Nova]
-    for msg in historico[::-1]:
-        with st.chat_message(msg["role"]):
-            st.markdown(msg["content"])
-
-# --- 4. Chat e Processamento ---
-if query := st.chat_input("Pergunte algo... (Ex: O que é dataset sintético?)"):
-    
-    # A. Mostra a pergunta do usuário na hora
-    with st.chat_message("user"):
-        st.markdown(query)
-
-    # B. Processamento do RAG
+    # 2. Inicia o processamento do Assistente
     with st.chat_message("assistant"):
-        with st.spinner("Pensando com memória..."):
-            try:
-                # PASSO 1: Busca (Retriever)
-                chunks = retriever_sys.search(query, n_results=5)
+        message_placeholder = st.empty()
+        full_response = ""
+        
+        try:
+            # --- PASSO 1: O CÉREBRO (AGENTE) ---
+            # Usa o modelo padrão definido no seu arquivo atualizado (gemini-flash-latest)
+            with st.status("🧠 Analisando sua pergunta...", expanded=True) as status:
+                st.write("Consultando o Agente RAG...")
                 
-                # PASSO 2: Prompt com Contexto + Memória (Augmentation)
-                # O augmentation_sys já vai no Redis buscar o histórico automaticamente
-                prompt = augmentation_sys.generate_prompt(query, chunks)
+                agente = AgentRAG() 
+                decisao = agente.query(prompt)
                 
-                # PASSO 3: Geração (Generation)
-                resposta = generation_sys.generate(prompt)
+                dataset_escolhido = decisao['dataset_name']
+                motivo = decisao['reasoning']
                 
-                # PASSO 4: Salvar na Memória (Augmentation) [Página 59 do Livro]
-                augmentation_sys.add_memory(query, resposta)
+                status.write(f"🎯 **Decisão:** {dataset_escolhido}")
+                status.write(f"📝 **Motivo:** {motivo}")
+                status.update(label="Classificação concluída!", state="complete", expanded=False)
+
+            # --- PASSO 2: A BUSCA (RETRIEVER) ---
+            with st.status(f"🔍 Buscando documentos em '{dataset_escolhido}'...", expanded=True) as status:
+                retriever = Retriever()
+                # Buscamos 3 chunks para manter o payload leve
+                chunks = retriever.search(prompt, collection_name=dataset_escolhido, n_results=3)
                 
-                # Mostra a resposta
-                st.markdown(resposta)
+                if not chunks:
+                    status.update(label="Nenhum documento encontrado!", state="error")
+                    st.error(f"Não encontrei informações sobre isso na base de {dataset_escolhido}.")
+                    st.stop() # Para a execução aqui
                 
-                # Mostra as fontes (opcional, mas didático)
-                if chunks:
-                    with st.expander("📚 Fontes consultadas (Chunks)"):
-                        for item in chunks:
-                            fonte = item.get('source', 'Desconhecido')
-                            st.caption(f"📄 {fonte}")
-                            
-            except Exception as e:
-                st.error(f"Erro no processamento: {e}")
+                status.write(f"✅ Encontrados {len(chunks)} trechos relevantes.")
+                status.update(label="Busca concluída!", state="complete", expanded=False)
+
+            # --- PASSO 3: A RESPOSTA (GERAÇÃO) ---
+            with st.spinner("🤖 Gerando resposta final..."):
+                # Prepara o prompt
+                textos = [c['text'] for c in chunks]
+                augmentation = Augmentation()
+                prompt_final = augmentation.generate_prompt(prompt, textos)
+                
+                # Gera a resposta usando o modelo padrão (gemini-flash-latest)
+                generation = Generation()
+                resposta = generation.generate(prompt_final)
+                
+                # Exibe a resposta
+                message_placeholder.markdown(resposta)
+                full_response = resposta
+
+        except Exception as e:
+            st.error(f"Ocorreu um erro técnico: {e}")
+            full_response = f"Erro: {e}"
+
+    # Salva a resposta final no histórico
+    st.session_state.messages.append({"role": "assistant", "content": full_response})
