@@ -9,3 +9,37 @@ wheels/
 # Virtual environments
 .venv
 .env
+
+# ==========================================================================
+# ==========================================================================
+
+# para o rag-agente-memoria
+
+# --- Regras do Projeto RAG Sandeco ---
+
+# Segredos (CRÍTICO: Nunca suba isso)
+.env
+
+# Ambientes Virtuais (O uv costuma criar .venv)
+.venv/
+env/
+venv/
+
+# Cache do Python
+__pycache__/
+*.pyc
+
+# Banco Vetorial (Pesado e gerado automaticamente)
+chroma_db/
+/docs/chroma_db
+
+# Dados do Redis (Se houver pasta local)
+redis_data/
+dump.rdb
+
+# Arquivos gerados (Opcional: se quiser salvar os markdowns, remova a linha abaixo)
+markdown/
+
+# Logs e Sistema Operacional
+*.log
+.DS_Store

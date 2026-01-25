@@ -1,9 +1,10 @@
-from agentRAG.agenticRAGemini import AgentRAGemini
+# Correção: O nome da classe no livro é AgentRAGemini (sem 'ic' no meio do nome da classe)
+from .agenticRAGemini import AgentRAGemini
 
 class AgentRAG:
     def __init__(self):
-        # Inicializa o agente Gemini
+        # Instancia a classe com o nome correto
         self.agent = AgentRAGemini()
-    
-    def query(self, query: str) -> dict:
+
+    def query(self, query: str):
         return self.agent.query(query)

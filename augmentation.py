@@ -1,28 +1,74 @@
+from memory import Memory
+
 class Augmentation:
-    def __init__(self): # Note que aqui não pede mais o talk_id
-        pass
+    def __init__(self, talk_id="user-default"):
+        self.talk_id = talk_id
+        self.memory = Memory()
+        self.prompt = ""
 
-    @staticmethod
-    def generate_prompt(query_text, chunks):
-        separador = "\n\n------------------------\n\n" 
-
-        # Junta os chunks com o separador e adiciona o cabeçalho
-        chunks_formatados = f"Conhecimento\n------------------------\n\n{separador.join(chunks)}"
-
-        prompt = f"""Responda em pt-br e em markdown, a query do usuário delimitada por <query> 
-        usando apenas o conhecimento dos chunks delimitados por <chunks>. 
-        Combine as informações dos chunks para responder a query de forma unificada.
-        Se por acaso o conhecimento não for suficiente para responder a query, responda apenas
-        que não temos conhecimento suficiente para responder a query.
-
-        IMPORTANTE: Nunca use a palavra "chunk" ou "chunks" na resposta.
-        <chunks>
-        {chunks_formatados}
-        </chunks>        
+    def generate_prompt(self, query_text, chunks):
+        # 1. Recupera o histórico do Redis
+        # Nota: O Redis devolve do MAIS NOVO para o MAIS ANTIGO (LIFO)
+        history_data = self.memory.get_conversation(self.talk_id)
         
-        <query>
+        history_str = ""
+        
+        if history_data:
+            history_str = "\nHISTÓRICO DA CONVERSA (Cronológico):\n"
+            
+            # --- CORREÇÃO VITAL PARA O RACIOCÍNIO ---
+            # Como o Redis guarda [Novo, Velho], precisamos inverter [::-1]
+            # para o LLM ler [Velho, Novo]. Sem isso, ele confunde as referências!
+            for msg in history_data[::-1]:
+                role = "User" if msg['role'] == "user" else "Assistant"
+                history_str += f"{role}: {msg['content']}\n"
+
+        # --- DEBUG NO TERMINAL (Para você ver o que o LLM vê) ---
+        print("\n=== 🕵️‍♂️ DEBUG: MEMÓRIA QUE O AGENTE VAI LER ===")
+        print(history_str)
+        print("===============================================\n")
+
+        chunks_formatados = "\n\n".join(chunks)
+
+        self.prompt = f"""
+        Responda em pt-br e em markdown.
+        
+        <contexto>
+        {chunks_formatados}
+        </contexto>
+
+        <historico>
+        {history_str}
+        </historico>
+
+        <pergunta>
         {query_text}
-        </query>        
+        </pergunta>
+
+        Instruções:
+        1. Use o <contexto> para responder à <pergunta>.
+        2. Use o <historico> para resolver referências (ex: "o terceiro item", "aquilo", "ele").
+        3. Se a resposta estiver no histórico, use-a.
         """
-        return prompt
-    
+        return self.prompt
+
+    def add_memory(self, user_query, llm_response):
+        """
+        Salva a interação no Redis.
+        Ordem de inserção: User depois System.
+        Como o Memory usa insert(0), a lista no Redis ficará: [System, User, ...]
+        Isso mantém o par mais recente no topo.
+        """
+        print(f"💾 Salvando memória no Redis (ID: {self.talk_id})...")
+        try:
+            # 1. Salva o que o usuário disse
+            self.memory.add_memory(self.talk_id, "user", user_query)
+            
+            # 2. Salva o que o sistema respondeu
+            self.memory.add_memory(self.talk_id, "system", llm_response)
+            
+            print("✅ Memória atualizada com sucesso!")
+            return True
+        except Exception as e:
+            print(f"❌ ERRO CRÍTICO ao salvar memória: {e}")
+            return False

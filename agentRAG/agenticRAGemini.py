@@ -1,51 +1,71 @@
-import json
 import os
+import json
+import re
 from google import genai
 from dotenv import load_dotenv
-from datasets import Datasets
+from .agentRAGAbstract import AgentRAGAbstract
 
-class AgentRAGemini:
-    # AQUI ESTÁ A MUDANÇA: O padrão agora é o modelo que funcionou
-    def __init__(self, model="gemini-flash-latest"):
-        load_dotenv()
-        api_key = os.getenv("GEMINI_API_KEY")
-        self.client = genai.Client(api_key=api_key)
-        self.model = model
-        
-        datasets = Datasets()
-        self.topics = datasets.get_datasets_topics()
+load_dotenv()
 
-    def query(self, question: str):
-        prompt = f"""
-        Você é um assistente especializado em classificação de perguntas para sistemas RAG.
-        Sua tarefa é analisar a pergunta do usuário e determinar qual o melhor dataset para buscar a resposta.
+class AgentRAGemini(AgentRAGAbstract):
+    
+    def __init__(self):
+        super().__init__()
+        self.model = "gemini-2.0-flash-exp"
+        self.client = genai.Client(api_key=os.getenv('GEMINI_API_KEY'))
+
+    def create_prompt(self):
+        dataset_info = ""
+        for dataset in self.datasets.datasets:
+            dataset_info += f"- Dataset: {dataset['dataset']} | Descrição: {dataset['description']} | Locale: {dataset['locale']}\n"
+
+        instructions = f"""
+        Abaixo estão os datasets disponíveis:
+        {dataset_info}
         
-        Os datasets disponíveis e seus temas são:
-        {self.topics}
+        Retorne APENAS um JSON com:
+        - dataset_name: o nome técnico do dataset escolhido.
+        - locale: o locale do dataset.
+        - query: a pergunta refinada (contextualizada e traduzida).
+
+        Exemplo de saída:
+        {{"dataset_name": "direito_constitucional", "locale": "pt-br", "query": "o que é a CF?"}}
+        """
+        return instructions
+
+    def query(self, query, history_str=""):
+        instructions = self.create_prompt()
         
-        Responda ESTRITAMENTE no formato JSON:
-        {{
-            "dataset_name": "nome_do_dataset_escolhido",
-            "confidence": 0.9,
-            "reasoning": "explicação breve do motivo"
-        }}
+        # O Pulo do Gato: O Agente agora recebe o histórico para entender referências
+        contextualized_prompt = f"""
+        Você é um Roteador Inteligente de RAG.
         
-        Pergunta do usuário: "{question}"
+        HISTÓRICO DA CONVERSA:
+        {history_str}
+        
+        PERGUNTA ATUAL: 
+        "{query}"
+        
+        TAREFA:
+        1. Se a "PERGUNTA ATUAL" usar termos como "isso", "eles", "o primeiro", consulte o "HISTÓRICO" para entender do que o usuário está falando.
+        2. Reescreva a pergunta de forma completa no campo 'query' do JSON para que o buscador encontre o assunto correto.
+        
+        {instructions}
         """
         
         try:
             response = self.client.models.generate_content(
                 model=self.model,
-                contents=prompt,
+                contents=contextualized_prompt,
                 config={'response_mime_type': 'application/json'}
             )
-            return json.loads(response.text)
             
+            text_response = response.text
+            match = re.search(r'\{.*\}', text_response, re.DOTALL)
+            if match:
+                return json.loads(match.group())
+            return json.loads(text_response)
+
         except Exception as e:
-            # Mantemos o fallback para garantir robustez
-            print(f"⚠️ Erro no Router Gemini: {e}")
-            return {
-                "dataset_name": "direito_constitucional", 
-                "confidence": 0.0, 
-                "reasoning": "Erro na classificação - Fallback forçado"
-            }
+            print(f"ERRO DE AGENTE: {e}")
+            return {"dataset_name": None, "locale": None, "query": query}
