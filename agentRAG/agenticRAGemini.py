@@ -1,71 +1,80 @@
-import os
-import json
-import re
-from google import genai
-from dotenv import load_dotenv
-from .agentRAGAbstract import AgentRAGAbstract
+# Nome do Arquivo: agenticRAGemini.py (Dentro da pasta agentRAG)
+"""
+OBJETIVO:
+Este é o "Cérebro Roteador" (versão Gemini).
+Ele recebe a pergunta do usuário e decide qual é o melhor dataset
+(jurídico, técnico, etc.) consultando a lista que está no config.py.
+"""
 
-load_dotenv()
+import json
+import google.generativeai as genai
+from agentRAG.agentRAGAbstract import AgentRAGAbstract
+import config   # <--- AQUI: Ele importa o "Mapa do Prédio"
+import prompts  # <--- AQUI: Ele importa o "Manual de Instruções"
 
 class AgentRAGemini(AgentRAGAbstract):
-    
     def __init__(self):
+        # 1. Inicializa a estrutura básica
         super().__init__()
-        self.model = "gemini-2.0-flash-exp"
-        self.client = genai.Client(api_key=os.getenv('GEMINI_API_KEY'))
-
-    def create_prompt(self):
-        dataset_info = ""
-        for dataset in self.datasets.datasets:
-            dataset_info += f"- Dataset: {dataset['dataset']} | Descrição: {dataset['description']} | Locale: {dataset['locale']}\n"
-
-        instructions = f"""
-        Abaixo estão os datasets disponíveis:
-        {dataset_info}
         
-        Retorne APENAS um JSON com:
-        - dataset_name: o nome técnico do dataset escolhido.
-        - locale: o locale do dataset.
-        - query: a pergunta refinada (contextualizada e traduzida).
+        # 2. Configura a credencial (Crachá) usando o que está no config
+        if not config.GEMINI_API_KEY:
+             print("⚠️ AVISO: GEMINI_API_KEY não encontrada no config!")
+             
+        genai.configure(api_key=config.GEMINI_API_KEY)
+        self.model_name = config.MODEL_NAME
+        
+        # 3. Lê quais salas existem no prédio (Datasets)
+        # Ele não "chuta" mais as salas, ele lê a lista oficial do config.py
+        self.datasets = config.DATASETS_INFO
 
-        Exemplo de saída:
-        {{"dataset_name": "direito_constitucional", "locale": "pt-br", "query": "o que é a CF?"}}
+    def create_prompt(self, query):
         """
-        return instructions
-
-    def query(self, query, history_str=""):
-        instructions = self.create_prompt()
-        
-        # O Pulo do Gato: O Agente agora recebe o histórico para entender referências
-        contextualized_prompt = f"""
-        Você é um Roteador Inteligente de RAG.
-        
-        HISTÓRICO DA CONVERSA:
-        {history_str}
-        
-        PERGUNTA ATUAL: 
-        "{query}"
-        
-        TAREFA:
-        1. Se a "PERGUNTA ATUAL" usar termos como "isso", "eles", "o primeiro", consulte o "HISTÓRICO" para entender do que o usuário está falando.
-        2. Reescreva a pergunta de forma completa no campo 'query' do JSON para que o buscador encontre o assunto correto.
-        
-        {instructions}
+        Esta função prepara o texto que será enviado para o Gemini pensar.
+        Ela junta a pergunta do usuário com a lista de salas disponíveis.
         """
         
+        # Monta a lista de salas em texto formatado
+        # Exemplo: "- Nome: direito... Descrição: leis..."
+        datasets_desc = ""
+        for item in self.datasets:
+            datasets_desc += f"- Nome: {item['dataset']}\n  Descrição: {item['description']}\n  Locale: {item['locale']}\n\n"
+
+        # Pega o modelo de texto pronto lá do prompts.py e preenche as lacunas
+        return prompts.ROUTER_TEMPLATE.format(
+            query=query,
+            datasets_description=datasets_desc
+        )
+
+    def query(self, query_text):
+        """
+        Esta é a função que efetivamente pergunta para a IA.
+        """
         try:
-            response = self.client.models.generate_content(
-                model=self.model,
-                contents=contextualized_prompt,
-                config={'response_mime_type': 'application/json'}
-            )
+            # 1. Cria o pedido
+            prompt = self.create_prompt(query_text)
             
-            text_response = response.text
-            match = re.search(r'\{.*\}', text_response, re.DOTALL)
-            if match:
-                return json.loads(match.group())
-            return json.loads(text_response)
-
+            # 2. Chama o Gemini
+            model = genai.GenerativeModel(self.model_name)
+            result = model.generate_content(prompt)
+            
+            # 3. Limpa a resposta (Tira sujeiras como ```json)
+            clean_text = result.text.replace("```json", "").replace("```", "").strip()
+            
+            # 4. Devolve a resposta em formato de dados (JSON)
+            return json.loads(clean_text)
+            
         except Exception as e:
-            print(f"ERRO DE AGENTE: {e}")
-            return {"dataset_name": None, "locale": None, "query": query}
+            print(f"❌ Erro no Agente Gemini: {e}")
+            
+            # --- PLANO DE EMERGÊNCIA SIMPLES ---
+            # Se a IA falhar (sem cota, internet caiu), ele não trava.
+            # Ele encaminha para a primeira sala da lista (ex: dataset sintético).
+            # (Futuramente, aqui entrará a chamada para a OpenAI)
+            fallback_dataset = self.datasets[0]
+            
+            return {
+                "dataset_name": fallback_dataset['dataset'],
+                "query": query_text,
+                "locale": fallback_dataset['locale']
+            }

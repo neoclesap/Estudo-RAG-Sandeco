@@ -1,37 +1,29 @@
-import os
-from dotenv import load_dotenv
+# Nome do Arquivo: generation.py
+"""
+OBJETIVO:
+Responsável pela geração de texto (Generation). É a "boca" do sistema.
+Ele recebe o prompt pronto e envia para a Inteligência Artificial (Gemini)
+para que ela escreva a resposta final.
+"""
 
-# 🔄 PONTO DE TROCA DE LLM (IMPORT):
-# Para Gemini use: from google import genai
-from openai import OpenAI 
-
-load_dotenv()
+import google.generativeai as genai
+import config # <--- Usando nossas configurações
 
 class Generation:
-    
     def __init__(self):
-        # 🔄 PONTO DE TROCA DE LLM (CONFIGURAÇÃO):
-        # Para Gemini use:
-        # self.client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
-        # self.model = "gemini-1.5-flash"
-        
-        # Configuração Atual (OpenAI):
-        self.client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
-        self.model = "gpt-4o-mini"
-      
-    def generate(self, prompt):
-        try:
-            # 🔄 PONTO DE TROCA DE LLM (EXECUÇÃO):
-            # Para Gemini use:
-            # response = self.client.models.generate_content(model=self.model, contents=prompt)
-            # return response.text
-
-            # Execução Atual (OpenAI):
-            response = self.client.chat.completions.create(
-                model=self.model,
-                messages=[{"role": "user", "content": prompt}]
-            )
-            return response.choices[0].message.content
+        # Configura a chave da API pegando do arquivo config.py
+        # Isso remove a necessidade de carregar .env aqui dentro
+        if not config.GEMINI_API_KEY:
+            print("⚠️ AVISO: GEMINI_API_KEY não encontrada no config!")
             
+        genai.configure(api_key=config.GEMINI_API_KEY)
+        self.model_name = config.MODEL_NAME
+
+    def generate(self, prompt):
+        """Envia o prompt para o Google Gemini e retorna o texto"""
+        try:
+            model = genai.GenerativeModel(self.model_name)
+            response = model.generate_content(prompt)
+            return response.text
         except Exception as e:
-            return f"Erro na geração: {e}"
+            return f"❌ Erro na geração da resposta: {e}"
