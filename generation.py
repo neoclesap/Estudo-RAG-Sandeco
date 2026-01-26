@@ -1,29 +1,34 @@
-# Nome do Arquivo: generation.py
+# Nome do Arquivo: generation.py (RAIZ)
 """
 OBJETIVO:
-Responsável pela geração de texto (Generation). É a "boca" do sistema.
-Ele recebe o prompt pronto e envia para a Inteligência Artificial (Gemini)
-para que ela escreva a resposta final.
+Gerador de texto usando Google Gemini.
+NOTA: Erros de API (como chave inválida) sobem para o app.py tratar.
 """
 
 import google.generativeai as genai
-import config # <--- Usando nossas configurações
+import config
 
 class Generation:
     def __init__(self):
-        # Configura a chave da API pegando do arquivo config.py
-        # Isso remove a necessidade de carregar .env aqui dentro
-        if not config.GEMINI_API_KEY:
-            print("⚠️ AVISO: GEMINI_API_KEY não encontrada no config!")
-            
+        # Verifica se a chave existe no config
+        if not hasattr(config, 'GEMINI_API_KEY') or not config.GEMINI_API_KEY:
+             raise ValueError("GEMINI_API_KEY não encontrada no config.py!")
+             
         genai.configure(api_key=config.GEMINI_API_KEY)
-        self.model_name = config.MODEL_NAME
+        
+        # CORREÇÃO CRÍTICA: Usa o nome correto da variável
+        # Se não encontrar no config, usa um valor padrão para não quebrar
+        self.model_name = getattr(config, 'GEMINI_MODEL_NAME', "gemini-2.5-flash")
 
     def generate(self, prompt):
-        """Envia o prompt para o Google Gemini e retorna o texto"""
-        try:
-            model = genai.GenerativeModel(self.model_name)
-            response = model.generate_content(prompt)
-            return response.text
-        except Exception as e:
-            return f"❌ Erro na geração da resposta: {e}"
+        """Gera a resposta. Se falhar, o erro sobe para o app.py."""
+        # Sem try/except aqui. Deixamos o erro acontecer para ativar a redundância.
+        model = genai.GenerativeModel(self.model_name)
+        response = model.generate_content(prompt)
+        
+        # Proteção contra respostas vazias (que deixariam o sistema mudo)
+        if not response or not response.text:
+            return "⚠️ A IA não retornou texto (Resposta vazia)."
+            
+        return response.text
+    

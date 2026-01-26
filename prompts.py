@@ -1,47 +1,50 @@
 # Nome do Arquivo: prompts.py
 """
-OBJETIVO DO ARQUIVO:
-Armazenar todos os templates de texto (prompts) que são enviados para a LLM.
-Mantendo-os aqui, o código Python fica mais limpo e fica fácil ajustar
-a "personalidade" do agente sem risco de quebrar a lógica de programação.
+OBJETIVO: Instruções para os Agentes.
+ATUALIZAÇÃO FINAL:
+1. Regra de Mudança de Assunto (Para resolver o caso da Constituição).
+2. Regra de Resolução de Referência (Para resolver o caso da 'quarta aplicação').
 """
 
-# Prompt usado pelo Augmentation para gerar a resposta final
-# Ele recebe: contexto (chunks), histórico (memória) e a pergunta.
-RAG_TEMPLATE = """
-Responda em pt-br e em markdown.
-
-<contexto>
-{context}
-</contexto>
-
-<historico>
-{history}
-</historico>
-
-<pergunta>
-{question}
-</pergunta>
-
-Instruções:
-1. Use o <contexto> para responder à <pergunta>.
-2. Use o <historico> para resolver referências (ex: "ele", "isso").
-3. Se a resposta não estiver no contexto, diga que não sabe.
-"""
-
-# Prompt usado pelo Agente Roteador para escolher o dataset
-# Ele recebe a lista de datasets disponíveis e a pergunta do usuário.
 ROUTER_TEMPLATE = """
-Sua missão:
-Com base na solicitação do usuário "{query}", escolha somente UM dataset mais apropriado da lista abaixo:
+Você é um Roteador Inteligente e Analista de Contexto.
+Sua missão é traduzir a intenção do usuário em uma busca precisa para o banco de dados.
 
+Histórico da Conversa:
+{history}
+
+Pergunta Atual: "{question}"
+
+Bases Disponíveis:
 {datasets_description}
 
-Eu quero como saída um JSON estrito com as seguintes chaves:
-- dataset_name: (o nome técnico do dataset escolhido)
-- locale: (o idioma do dataset)
-- query: (A query do usuário traduzida para o locale do dataset escolhido)
+EXEMPLOS DE RACIOCÍNIO (Few-Shot):
+1. (Contexto: Motor V8) | Pergunta: "Vantagens dele?" -> Query: "Vantagens do motor V8" (SUBSTITUIÇÃO DE PRONOME)
+2. (Contexto: Python) | Pergunta: "E a Constituição?" -> Query: "O que diz a Constituição?" (MUDANÇA DE ASSUNTO - Ignora Python)
+3. (Contexto: Lista de 5 itens) | Pergunta: "Explique o segundo." -> Query: "Explicação detalhada sobre [TEMA DO ITEM 2]" (RESOLUÇÃO DE REFERÊNCIA)
+4. (Contexto: Vago) | Pergunta: "O que são dados sintéticos?" -> Query: "Definição de dados sintéticos"
 
-IMPORTANTE:
-Não adicione explicações. Não use blocos de código (```json). Apenas o JSON cru.
+INSTRUÇÕES OBRIGATÓRIAS:
+1. DETECTE O TEMA: Se o usuário mudou drasticamente de assunto, IGNORE o histórico para escolher a base.
+2. RESOLVA REFERÊNCIAS: Se o usuário disser "o terceiro", "o último", "a quarta aplicação", OLHE NO HISTÓRICO qual é esse item e coloque o NOME REAL DO TEMA na query.
+3. STANDALONE: A query final não pode depender do histórico para ser entendida.
+
+Retorne JSON:
+{{
+  "dataset_name": "nome_do_dataset",
+  "query": "pergunta_reescrita_explicita",
+  "locale": "pt_BR"
+}}
+"""
+
+RAG_TEMPLATE = """
+Use APENAS o contexto abaixo para responder. Se não souber, diga "Não sei".
+
+Contexto:
+{context}
+
+Pergunta:
+{question}
+
+Resposta:
 """

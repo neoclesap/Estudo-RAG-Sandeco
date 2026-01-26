@@ -1,93 +1,111 @@
 # Nome do Arquivo: app.py
-"""
-OBJETIVO:
-Interface Gráfica (Frontend) feita em Streamlit.
-Este é o Maestro. Ele não sabe "como" buscar ou gerar,
-mas ele sabe "quem" chamar e em "qual ordem".
-"""
-
 import streamlit as st
-import config  # <--- O Gerente agora tem o Manual de Normas da empresa
+import time
+import config
 from retriever import Retriever
 from augmentation import Augmentation
 from generation import Generation
-# Importamos o nosso Porteiro Inteligente (Versão Gemini)
-from agentRAG.agenticRAGemini import AgentRAGemini
+from generationOpenAI import GenerationOpenAI
+from agentRAG.agentRAGemini import AgentRAGemini
+from agentRAG.agentRAGOpenAI import AgentRAGOpenAI
 
-# 1. Configuração da página (Lê o título do sistema)
-st.set_page_config(page_title="RAG Refatorado", page_icon="🤖")
-st.title(f"🤖 RAG Agentic (Versão Refatorada)")
+st.set_page_config(page_title="RAG Multi-LLM", page_icon="🛡️")
+st.title(f"🛡️ RAG (Multi-Provedor)")
+TALK_ID = "sessao-final"
 
-# Define um ID para a conversa (Isso permite que o Redis saiba quem é você)
-# No futuro, isso pode ser o login do usuário.
-TALK_ID = "sessao-usuario-refatorado"
+def obter_motores(provider_name):
+    if provider_name == "gemini": return AgentRAGemini(), Generation()
+    elif provider_name == "openai": return AgentRAGOpenAI(), GenerationOpenAI()
+    else: raise ValueError(f"Provedor desconhecido: {provider_name}")
 
-# 2. Configura a Memória Visual (O que aparece na tela do chat)
-if "messages" not in st.session_state:
-    st.session_state.messages = []
+if "provider" not in st.session_state: st.session_state.provider = "gemini"
+if "messages" not in st.session_state: st.session_state.messages = []
+if "last_error" not in st.session_state: st.session_state.last_error = None
+if "last_prompt" not in st.session_state: st.session_state.last_prompt = None
+if "trigger_retry" not in st.session_state: st.session_state.trigger_retry = False
 
-# Redesenha as mensagens antigas se a página recarregar
+# --- PAINEL DE ERRO LIMPO ---
+if st.session_state.last_error:
+    # Apenas um aviso amarelo elegante
+    st.warning(f"⚠️ O provedor **{st.session_state.provider.upper()}** encontrou uma instabilidade.")
+    
+    col1, col2 = st.columns(2)
+    if st.session_state.provider == "gemini":
+        # Botão de destaque para a solução recomendada
+        if col1.button("🔄 Mudar para OpenAI", type="primary"):
+            st.session_state.provider = "openai"
+            st.session_state.last_error = None
+            st.session_state.trigger_retry = True
+            st.rerun()
+    else:
+        if col1.button("🔙 Voltar para Gemini", type="primary"):
+            st.session_state.provider = "gemini"
+            st.session_state.last_error = None
+            st.session_state.trigger_retry = True
+            st.rerun()
+            
+    if col2.button("🗑️ Tentar Novamente"):
+        st.session_state.last_error = None
+        st.rerun()
+
+# --- STATUS ---
+if not st.session_state.last_error:
+    st.caption(f"Operando com: **{st.session_state.provider.upper()}**")
+
+# --- HISTÓRICO ---
 for message in st.session_state.messages:
     with st.chat_message(message["role"]):
         st.markdown(message["content"])
 
-# 3. Captura a nova pergunta do usuário
-if prompt := st.chat_input("Sua pergunta..."):
-    
-    # Adiciona a pergunta do usuário na tela imediatamente
-    st.session_state.messages.append({"role": "user", "content": prompt})
-    with st.chat_message("user"):
-        st.markdown(prompt)
-    
-    # 4. Começa o trabalho da equipe (Backend)
-    with st.chat_message("assistant"):
-        # Cria um container de status para o usuário ver o progresso
-        status = st.status("🧠 Processando Inteligência...", expanded=True)
-        
-        try:
-            # --- ETAPA 1: O PORTEIRO (Agente) ---
-            status.write("🤔 Agente: Analisando intenção e escolhendo base...")
-            agent = AgentRAGemini()
-            # O agente decide qual pasta usar e traduz a pergunta se precisar
-            decision = agent.query(prompt)
-            
-            dataset = decision.get('dataset_name')
-            translated_query = decision.get('query')
-            
-            status.write(f"📂 Decisão: Usar base **{dataset}**")
-            
-            # --- ETAPA 2: O BIBLIOTECÁRIO (Retriever) ---
-            status.write("🔍 Retriever: Lendo documentos...")
-            # O Retriever é chamado para a sala específica que o Agente mandou
-            retriever = Retriever(collection_name=dataset)
-            chunks = retriever.search(translated_query, n_results=5)
-            
-            if not chunks:
-                status.write("⚠️ Nenhum documento relevante encontrado.")
-            
-            # --- ETAPA 3: O CHEF DE COZINHA (Augmentation) ---
-            # Ele pega os documentos + memória + pergunta e monta o prompt
-            augmentation = Augmentation(talk_id=TALK_ID)
-            final_prompt = augmentation.generate_prompt(translated_query, chunks)
-            
-            # --- ETAPA 4: O ESCRITOR (Generation) ---
-            status.write("💡 Generation: Escrevendo resposta...")
-            generation = Generation()
-            response = generation.generate(final_prompt)
-            
-            # --- ETAPA 5: O ARQUIVISTA (Memória) ---
-            # Salva o que aconteceu no Redis para o futuro
-            augmentation.add_memory(prompt, response)
+# --- PROCESSAMENTO ---
+prompt_usuario = st.chat_input("Sua pergunta...")
+prompt_processar = None
 
-            # Finalização: Fecha o status e mostra a resposta
-            status.update(label="Resposta Pronta!", state="complete", expanded=False)
-            st.markdown(response)
+if prompt_usuario:
+    prompt_processar = prompt_usuario
+    st.session_state.last_prompt = prompt_usuario
+elif st.session_state.trigger_retry and st.session_state.last_prompt:
+    prompt_processar = st.session_state.last_prompt
+    st.session_state.trigger_retry = False
+
+if prompt_processar:
+    if prompt_usuario:
+        st.session_state.messages.append({"role": "user", "content": prompt_processar})
+        with st.chat_message("user"): st.markdown(prompt_processar)
+    
+    with st.chat_message("assistant"):
+        status = st.status(f"🧠 Processando...", expanded=True)
+        response = None
+        try:
+            agent, generator = obter_motores(st.session_state.provider)
             
-            # Adiciona a resposta na memória visual da tela
-            st.session_state.messages.append({"role": "assistant", "content": response})
+            # Agente Inteligente (Usa histórico)
+            decision = agent.query(prompt_processar, st.session_state.messages)
+            query_rag = decision['query']
+            dataset = decision['dataset_name']
+            
+            if query_rag.lower() != prompt_processar.lower():
+                 status.write(f"📝 Ajuste de Contexto: '{query_rag}'")
+
+            status.write(f"📂 Base: {dataset}")
+            
+            retriever = Retriever(collection_name=dataset)
+            chunks = retriever.search(query_rag, n_results=5)
+            
+            aug = Augmentation(talk_id=TALK_ID)
+            final_prompt = aug.generate_prompt(query_rag, chunks)
+            
+            response = generator.generate(final_prompt)
+            aug.add_memory(prompt_processar, response)
+            status.update(label="Pronto!", state="complete", expanded=False)
             
         except Exception as e:
-            # Se qualquer funcionário falhar, o Gerente avisa o usuário com elegância
-            status.update(label="Erro Crítico", state="error")
-            st.error(f"Ocorreu um erro no sistema: {e}")
-            print(f"Erro detalhado no terminal: {e}")
+            status.update(label="Erro", state="error", expanded=False)
+            print(f"❌ ERRO TÉCNICO: {e}") # Log só no terminal
+            st.session_state.last_error = str(e)
+            time.sleep(1)
+            st.rerun()
+
+        if response:
+            st.markdown(response)
+            st.session_state.messages.append({"role": "assistant", "content": response})

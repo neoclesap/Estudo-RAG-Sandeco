@@ -1,41 +1,47 @@
 # Nome do Arquivo: config.py
 """
 OBJETIVO DO ARQUIVO:
-Centralizar todas as configurações, caminhos de pastas, chaves de API
-e parâmetros do sistema (como nome do modelo e tamanhos de chunk).
-Serve para evitar "números mágicos" espalhados pelo código e facilitar
-a troca de modelos ou pastas no futuro.
+Centralizar configurações.
+ESTRUTURA: Preparado para múltiplos provedores (Gemini, OpenAI, etc).
 """
 
 import os
 from dotenv import load_dotenv
 
-# Carrega variáveis do arquivo .env (onde está sua senha)
+# Carrega variáveis do arquivo .env
 load_dotenv()
 
-# --- Configurações de API e Modelos ---
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
-MODEL_NAME = "gemini-2.5-flash"  # Se quiser trocar para o Pro, mude apenas aqui!
+# --- 1. Configurações de Provedores de LLM (Genérico) ---
 
-# --- Caminhos de Pastas ---
+# Provedor A: Google Gemini (Padrão)
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+GEMINI_MODEL_NAME = "gemini-2.5-flash"
+
+# Provedor B: OpenAI (Redundância)
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
+OPENAI_MODEL_NAME = "gpt-4o-mini" # Modelo rápido e econômico
+
+# Provedor C: Anthropic (Exemplo Futuro - Deixe comentado)
+# ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY")
+# ANTHROPIC_MODEL_NAME = "claude-3-haiku"
+
+# --- 2. Caminhos de Pastas ---
 CHROMA_DB_PATH = "./chroma_db"
 DOCS_DIR = "./docs"
 
-# --- Configurações do RAG (Indexação) ---
+# --- 3. Configurações do RAG (Indexação) ---
 CHUNK_SIZE = 2000
 OVERLAP_SIZE = 500
 
-# --- Configurações de Datasets (Agente) ---
-# Aqui definimos quais bases de conhecimento existem e suas regras.
-# Isso facilita adicionar novos temas (ex: medicina, engenharia) sem mexer no código do agente.
+# --- 4. Configurações de Datasets (Salas do Prédio) ---
 DATASETS_INFO = [
     {
-        "dataset": "synthetic_dataset", # Nome técnico da coleção no Chroma
+        "dataset": "synthetic_dataset",
         "description": "A construção, utilização ou detecção usando datasets sintéticos",
         "locale": "en"
     },
     {
-        "dataset": "direito_constitucional", # Nome técnico da coleção no Chroma
+        "dataset": "direito_constitucional",
         "description": "Se a consulta envolver direito, leis, processos, constituição ou jurisprudência",
         "locale": "pt-br"
     }
