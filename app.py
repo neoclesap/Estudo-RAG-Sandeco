@@ -89,11 +89,17 @@ if prompt_processar:
 
             status.write(f"📂 Base: {dataset}")
             
-            retriever = Retriever(collection_name=dataset)
-            chunks = retriever.search(query_rag, n_results=5)
-            
             aug = Augmentation(talk_id=TALK_ID)
-            final_prompt = aug.generate_prompt(query_rag, chunks)
+
+            if dataset == "general_knowledge":
+                # Fluxo de Conhecimento Geral (Sem Busca Vetorial)
+                status.write("🧠 Modo: Conhecimento Geral")
+                final_prompt = aug.generate_general_prompt(query_rag)
+            else:
+                # Fluxo RAG Padrão
+                retriever = Retriever(collection_name=dataset)
+                chunks = retriever.search(query_rag, n_results=5)
+                final_prompt = aug.generate_prompt(query_rag, chunks)
             
             response = generator.generate(final_prompt)
             aug.add_memory(prompt_processar, response)

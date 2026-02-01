@@ -1,0 +1,118 @@
+Query: Quais as principais aplicações de dados sintéticos?
+Chunks Encontrados: 5
+
+--- [Chunk 1] ---
+hr;
+frano.petric@fer.hr; stjepan.bogdan@fer.hr).
+Digital Object Identiﬁer 10.1109/LRA.2022.3147337
+CNNs to learn from synthetically generated data. Unlike real
+data, which is expensive, time-consuming, and labour-intensive
+to collect and annotate, synthetic data can be generated au-
+tomatically and in unlimited quantities. Synthetic annotations
+are highly accurate and resistant to human error. Moreover,
+synthetic data enables balanced datasets that cover all desired
+versions of real data that may be difﬁcult or impossible to obtain.
+The synthetically generated data may look indistinguishable to
+humans compared to real data, but this is not the case with
+CNNs, and this is called the Sim2Real gap. When we add speciﬁc
+imaging conditions of aerial object detection that affect detection
+accuracy and robustness, we have a Sim2Air gap to bridge.
+The focus of this work is on the creation of synthetic aerial
+datasets for UA V detection, considering the imaging conditions
+speciﬁc for air-to-air 
+
+--- [Chunk 2] ---
+urce requirements associated with traditional data collec-
+tion methods [27], particularly in terms of annotation costs
+and recording time.
+Despite the substantial benefits of synthetic data, there is
+still a gap between simulated scenarios and real-world con-
+ditions [6, 34]. This discrepancy can negatively impact de-
+tection quality, especially when transferring drone detection
+models trained exclusively on synthetic data to real-world
+applications. However, leveraging hybrid datasets – incor-
+porating both real and synthetic data, with real data shares
+7637
+2025 IEEE/CVF Winter Conference on Applications of Computer Vision (WACV)
+2642-9381/25/$31.00 ©2025 IEEE
+DOI 10.1109/WACV61041.2025.00742
+2025 IEEE/CVF Winter Conference on Applications of Computer Vision (WACV) | 979-8-3315-1083-1/25/$31.00 ©2025 IEEE | DOI: 10.1109/WACV61041.2025.00742
+Authorized licensed use limited to: UNIVERSIDADE FEDERAL DE GOIAS. Downloaded on August 20,2025 at 13:18:00 UTC from IEEE Xplore.  Restrictions 
+
+--- [Chunk 3] ---
+populated
+or structurally complex areas. The absence of such objects
+in the datasets underscores a missed opportunity to leverage
+some of the beneﬁts of synthetic data generation.
+Our proposed dataset, DDOS, is designed to surpass
+the limitations of existing datasets in wire detection and
+drone navigation. It provides detailed representations of
+thin structures and a wide array of other entities, incorpo-
+rating weather variability and extensive drone motion. Its
+synthetic foundation enables simulations of close encoun-
+ters with objects, typically unsafe in reality, enhancing the
+dataset’s utility and realism for drone training.
+3. Dataset Features
+We introduce the DDOS dataset, speciﬁcally designed for
+the training of autonomous drones, utilizing synthetic data
+generation to compile 340 unique drone ﬂights. This dataset
+is characterized by its comprehensive coverage of various
+weather conditions, from clear skies to snowstorms, and in-
+cludes high-risk scenarios such as close encount
+
+--- [Chunk 4] ---
+8 Y E WA N G, et al .
+(a) Synthetic Dataset
+(b) Real-World Dataset
+Fig. 11.: Comparison of the visible drone detection perfor-
+mance on (a) the synthetic and (b) the real-world datasets,
+where the baseline method refers to that using geometric
+transformations to generate training data only while the
+All method indicates that exploiting geometric transforma-
+tions, illumination conditions and image quality simulation
+for data augmentation.
+one with the highest score:
+i∗ = argmax
+i∈C
+S′
+i, (7)
+Sf = max
+i∈C
+S′
+i, (8)
+BBi∗ = BBargmax
+i∈C
+S′
+i
+(9)
+where BBi∗ is the ﬁnally selected bounding box and Sf
+is its conﬁdence score. IfSf = 0, the system will report a
+message of rejection.
+(a) Synthetic Dataset
+(b) Real-World Dataset
+(c) Real-World Dataset
+Fig. 12.: Comparison of the visible and thermal drone
+detection performance on (a) the synthetic, (b) the real-
+world datasets. (c) shows the comparison of different
+thermal data augmentation techniques, where the base-
+line method refers to that u
+
+--- [Chunk 5] ---
+
+synthetically generated data, derived from physically-realistic sim-
+ulations, to effectively train the proposed detection model. Table 1
+provides an overview of the datasets employed in this study, with
+details discussed below. Both real and synthetically generated data
+have already been included in our prior work [5].
+Real-World Data. To acquire real-world data, we employ a fixed
+Basler acA200-165c camera system firmly stationed on the ground.
+The system is equipped with dual lenses (25mm and 8mm), enabling
+the capture of two distinct field of views from each vantage point.
+The selected recording environment replicates structural and envi-
+ronmental characteristics of a potential installation site for a drone
+detection system in an urban surveillance setting (cf. [5] for more
+details). The original RGB images are recorded at a resolution of
+2040×1086 pixels, leading to two distinct datasets R1 and R2 (cf.
+Table 1). While the background composition in dataset R1 is charac-
+terized by
+

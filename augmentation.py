@@ -49,3 +49,17 @@ class Augmentation:
         except Exception as e:
             print(f"❌ Erro ao salvar memória: {e}")
             return False
+
+    def generate_general_prompt(self, query_text):
+        """Gera prompt para conhecimentos gerais (sem RAG)"""
+        history_data = self.memory.get_conversation(self.talk_id)
+        history_str = ""
+        if history_data:
+            for msg in history_data[::-1]:
+                role = "User" if msg['role'] == "user" else "Assistant"
+                history_str += f"{role}: {msg['content']}\n"
+        
+        return prompts.GENERAL_TEMPLATE.format(
+            history=history_str,
+            question=query_text
+        )
