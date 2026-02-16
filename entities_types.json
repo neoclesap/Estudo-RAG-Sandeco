@@ -1,0 +1,29 @@
+{
+    "_metadata": {
+        "PROJETO": "RAG-GRAFO (Híbrido: Cap. 5 Sandeco + Expansões Corporativas)",
+        "ARQUIVO": "entities_types.json",
+        "OBJETIVO": "Vocabulário Controlado para a IA extrair entidades.",
+        "PADRAO_SANDECO": "Os termos OBRA, LOCALIDADE, DADO, E_CASADO_COM, E_SOBRE seguem estritamente o livro.",
+        "EXPANSOES": "Adicionados ORGANIZACAO, PROJETO, CONCEITO para maior robustez."
+    },
+    "tipos_entidade": {
+        "PESSOA": "Indivíduo, humano, pesquisador, autor (Ex: Sandeco)",
+        "TECNOLOGIA": "Software, IA, modelo, algoritmo (Ex: GraphRAG, Neo4j)",
+        "OBRA": "Livros, artigos, papers, documentações (Termo do Livro)",
+        "LOCALIDADE": "Cidade, país, região física (Termo do Livro)",
+        "DADO": "Informação bruta, dataset, estatística (Termo do Livro)",
+        "ORGANIZACAO": "Empresa, universidade, instituição (Expansão)",
+        "PROJETO": "Nome de projeto, iniciativa, programa (Expansão)",
+        "CONCEITO": "Ideia abstrata, método, teoria (Expansão)"
+    },
+    "tipos_relacionamento": {
+        "ENSINA": "Transmite conhecimento sobre (Termo do Livro)",
+        "ESCREVEU": "Autoria de uma OBRA (Termo do Livro)",
+        "E_SOBRE": "Do que trata a OBRA ou DADO (Termo do Livro)",
+        "E_CASADO_COM": "Relação conjugal (Termo do Livro)",
+        "USA": "Utiliza uma TECNOLOGIA ou ferramenta (Expansão)",
+        "CRIOU": "Quem desenvolveu a TECNOLOGIA ou PROJETO (Expansão)",
+        "TRABALHA_EM": "Vínculo profissional com ORGANIZACAO (Expansão)",
+        "FAZ_PARTE_DE": "Membro de grupo ou projeto (Expansão)"
+    }
+}

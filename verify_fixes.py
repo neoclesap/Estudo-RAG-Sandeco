@@ -5,7 +5,7 @@ import os
 # Adiciona o diretório atual ao path para importar os módulos
 sys.path.append(os.getcwd())
 
-from agentRAG.agentRAGemini import AgentRAGemini
+from agentRAG.router_llm import AgentRAGemini
 
 def test_router():
     print("🚀 Iniciando Teste do Router (AgentRAGemini)...\n")

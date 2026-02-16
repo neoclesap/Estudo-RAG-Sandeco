@@ -5,7 +5,7 @@ import os
 # Adiciona o diretório atual ao path
 sys.path.append(os.getcwd())
 
-from agentRAG.agentRAGemini import AgentRAGemini
+from agentRAG.router_llm import AgentRAGemini
 from augmentation import Augmentation
 import config
 

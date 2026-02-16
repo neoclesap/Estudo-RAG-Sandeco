@@ -43,3 +43,8 @@ markdown/
 # Logs e Sistema Operacional
 *.log
 .DS_Store
+
+# Dados e Plugins pesados do Neo4j
+neo4j/data/
+neo4j/plugins/
+neo4j/logs/

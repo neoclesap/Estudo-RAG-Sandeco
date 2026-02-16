@@ -1,0 +1,42 @@
+services:
+  neo4j:
+    image: neo4j:5.26.9-enterprise
+    container_name: neo4j-enterprise
+    restart: unless-stopped
+    ports:
+      - "7474:7474" # Web Browser
+      - "7687:7687" # Bolt protocol
+    environment:
+      #  Autenticação
+      NEO4J_AUTH: neo4j/sandeco123
+
+      #  Aceita automaticamente a licença Developer (uso gratuito local)
+      NEO4J_ACCEPT_LICENSE_AGREEMENT: "yes"
+
+      #  Ativa plugins essenciais para GraphRAG
+      NEO4J_PLUGINS: '["apoc", "graph-data-science"]'
+
+      # Configurações de memória (ajuste conforme sua máquina)
+      NEO4J_server_memory_heap_initial__size: 1G
+      NEO4J_server_memory_heap_max__size: 2G
+      NEO4J_dbms_memory_pagecache_size: 1G
+
+      #  Permite import/export via APOC
+      NEO4J_apoc_export_file_enabled: "true"
+      NEO4J_apoc_import_file_enabled: "true"
+      NEO4J_apoc_import_file_use__neo4j__config: "true"
+
+      #  Config extra (necessária para GraphRAG vetorial)
+      NEO4J_server_config_strict__validation_enabled: "false"
+
+    volumes:
+      - ./data:/data # Banco de dados persistente
+      - ./logs:/logs
+      - ./import:/import # Pasta para LOAD CSV / importações
+      - ./plugins:/plugins # Plugins instalados (APOC, GDS)
+    networks:
+      - neo4jnet
+
+networks:
+  neo4jnet:
+    driver: bridge

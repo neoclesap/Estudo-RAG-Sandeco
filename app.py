@@ -6,7 +6,7 @@ from retriever import Retriever
 from augmentation import Augmentation
 from generation import Generation
 from generationOpenAI import GenerationOpenAI
-from agentRAG.agentRAGemini import AgentRAGemini
+from agentRAG.router_llm import AgentRAGemini
 from agentRAG.agentRAGOpenAI import AgentRAGOpenAI
 
 st.set_page_config(page_title="RAG Multi-LLM", page_icon="🛡️")

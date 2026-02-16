@@ -1,65 +1,126 @@
-# Nome do Arquivo: augmentation.py
-"""
-OBJETIVO:
-Responsável pela montagem do contexto (Augmentation).
-Ele atua como um "Chef de Cozinha": pega os ingredientes (chunks do PDF),
-pega o tempero (histórico da memória) e a comanda (pergunta do usuário)
-para montar o prato (prompt) que será entregue ao modelo.
-"""
+# ==============================================================================
+# 📂 NOME DO ARQUIVO: augmentation.py  (Escriba, Caderno de Anotações)
+# ==============================================================================
+# 🎯 OBJETIVO (O PAPEL DESTE ARQUIVO):
+#    Atuar como o "Escriba" ou "Caderno de Memórias" do sistema.
+#
+#    Imagine que a Inteligência Artificial tem "perda de memória recente".
+#    Assim que ela responde uma pergunta, ela esquece quem você é.
+#    
+#    A função deste arquivo é:
+#    1. Anotar tudo o que você fala (User) e tudo que ela responde (AI).
+#    2. Quando você fizer uma nova pergunta, este arquivo entrega o "resumo"
+#       da conversa anterior para o Chefe (main_busca.py).
+#    É a memória do garçom. Ele anota o que o cliente pediu antes.
+#    
+#    COMO ELE GUARDA ISSO?
+#    - Opção A (Profissional): Usa o Redis (um banco de dados rápido).
+#    - Opção B (Quebra-Galho): Usa a memória RAM do computador (se desligar, apaga).
+# ==============================================================================
+# 📥 INPUTS (O QUE ELE PRECISA PARA COMEÇAR):
+#    - session_id (str): É como se fosse o número do "ticket" ou "crachá" do usuário.
+#                        Ex: "usuario_joao_01".
+#                        Serve para não misturar a conversa do João com a da Maria.
+#    - session_id (str): Identificador único da sessão (ex: 'user_123').
+#                        Isso permite separar conversas de usuários diferentes.
+# 
+# 📤 OUTPUTS (O QUE ELE DEVOLVE):
+#    - Um histórico completo (lista de textos) do que já foi conversado nessa sessão.
+#    - Métodos para adicionar mensagens e recuperar o histórico completo.
+# ==============================================================================
 
-from memory import Memory
-import prompts  # <--- Importando os textos padrão
 
-class Augmentation:
-    def __init__(self, talk_id="default"):
-        self.talk_id = talk_id
-        self.memory = Memory()
+import os
+import json
+import redis
+from dotenv import load_dotenv
 
-    def generate_prompt(self, query_text, chunks):
-        """Junta histórico + chunks + pergunta em um único texto"""
+load_dotenv()
+
+class Memory:
+    def __init__(self, session_id: str = "default_session"):
+        """
+        Inicia o sistema de memória.
+        Tenta ligar para o 'depósito de memórias' (Redis).
+        Se ninguém atender, ele decide guardar tudo na cabeça mesmo (RAM), 
+        sabendo que vai esquecer se o programa fechar.
         
-        # 1. Recupera e inverte o histórico (para ficar cronológico: antigo -> novo)
-        history_data = self.memory.get_conversation(self.talk_id)
-        history_str = ""
-        if history_data:
-            # [::-1] inverte a lista pois o Redis grava [Novo, Velho]
-            for msg in history_data[::-1]: 
-                role = "User" if msg['role'] == "user" else "Assistant"
-                history_str += f"{role}: {msg['content']}\n"
+        Args:
+            session_id (str): O identificador único da conversa atual.
+        """
+        self.session_id = session_id
+        self.use_redis = False      # Começa assumindo que não temos Redis
+        self.local_history = []     # Prepara uma lista vazia na RAM (Plano B)
 
-        # 2. Formata os chunks recuperados
-        chunks_formatados = "\n\n".join(chunks)
-
-        # 3. Preenche o template que está no arquivo prompts.py
-        # Usamos .format() para substituir os placeholders {context}, {history}, etc.
-        final_prompt = prompts.RAG_TEMPLATE.format(
-            context=chunks_formatados,
-            history=history_str,
-            question=query_text
-        )
+        # Busca o endereço do Redis no arquivo de configuração (.env)
+        redis_host = os.getenv("REDIS_HOST", "localhost")
+        redis_port = os.getenv("REDIS_PORT", "6379")
         
-        return final_prompt
-
-    def add_memory(self, user_query, llm_response):
-        """Salva a interação no Redis para lembrar depois"""
         try:
-            self.memory.add_memory(self.talk_id, "user", user_query)
-            self.memory.add_memory(self.talk_id, "system", llm_response)
-            return True
+            # Tenta conectar no Redis (Plano A - O Ideal)
+            self.client = redis.Redis(
+                host=redis_host, 
+                port=int(redis_port), 
+                decode_responses=True # Já traduz os dados de 'bytes' para texto legível
+            )
+            
+            # Faz um teste de conexão (PING)
+            if self.client.ping():
+                self.use_redis = True
+                print("   (Memory) ✅ Conectado ao banco de memória (Redis)!")
         except Exception as e:
-            print(f"❌ Erro ao salvar memória: {e}")
-            return False
+            # Se der erro, avisa e ativa o Plano B (RAM)
+            print(f"   (Memory) ⚠️ Redis não encontrado. Usando memória temporária (RAM). Erro: {e}")
+            self.use_redis = False
 
-    def generate_general_prompt(self, query_text):
-        """Gera prompt para conhecimentos gerais (sem RAG)"""
-        history_data = self.memory.get_conversation(self.talk_id)
-        history_str = ""
-        if history_data:
-            for msg in history_data[::-1]:
-                role = "User" if msg['role'] == "user" else "Assistant"
-                history_str += f"{role}: {msg['content']}\n"
+    def get_session_history(self):
+        """
+        O Chefe pergunta: "O que nós conversamos até agora?"
+        Este método busca tudo o que está gravado.
         
-        return prompts.GENERAL_TEMPLATE.format(
-            history=history_str,
-            question=query_text
-        )
+        Returns:
+            list: Uma lista com todas as falas (User + AI).
+        """
+        if self.use_redis:
+            try:
+                # Vai no Redis e pede a lista completa (do item 0 até o último -1)
+                raw_data = self.client.lrange(self.session_id, 0, -1)
+                # O Redis guarda texto puro, aqui convertemos de volta para formato de dados (JSON)
+                return [json.loads(msg) for msg in raw_data]
+            except Exception as e:
+                print(f"   (Memory) ❌ Erro ao ler do Redis: {e}")
+                return []
+        else:
+            # Se não tem Redis, devolve o que está na lista da memória RAM
+            return self.local_history
+
+    def add_user_message(self, message: str):
+        """
+        Registra o que o USUÁRIO falou.
+        Ex: "Grave aí que o usuário perguntou sobre leis."
+        """
+        msg_obj = {"role": "user", "content": message}
+        self._persist_message(msg_obj)
+
+    def add_ai_message(self, message: str):
+        """
+        Registra o que a INTELIGÊNCIA ARTIFICIAL respondeu.
+        Ex: "Grave aí que eu respondi sobre a Constituição."
+        """
+        msg_obj = {"role": "assistant", "content": message}
+        self._persist_message(msg_obj)
+
+    def _persist_message(self, msg_obj):
+        """
+        Ação interna de 'Escrever no Caderno'.
+        É aqui que a gravação acontece de verdade (no Redis ou na RAM).
+        """
+        if self.use_redis:
+            try:
+                # Empurra (push) a nova mensagem para o final da lista no Redis
+                self.client.rpush(self.session_id, json.dumps(msg_obj))
+            except Exception as e:
+                print(f"   (Memory) ❌ Erro ao salvar no Redis: {e}")
+        else:
+            # Adiciona no final da lista da memória RAM
+            self.local_history.append(msg_obj)

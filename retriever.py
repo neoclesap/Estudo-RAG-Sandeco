@@ -1,18 +1,31 @@
-# Nome do Arquivo: retriever.py
-"""
-OBJETIVO:
-Responsável pela busca (Retrieval). Ele conecta no banco vetorial (ChromaDB),
-transforma a pergunta do usuário em números (embedding) e encontra os
-trechos de texto (chunks) mais parecidos.
-"""
+# ==============================================================================
+# 📂 NOME DO ARQUIVO: retriever.py (Na Raiz)   (A Busca Vetorial)
+# ==============================================================================
+# 🎯 OBJETIVO:
+#    Responsável pela busca semântica (Retrieval). 
+#    1. Conecta no banco vetorial (ChromaDB).
+#    2. Converte a pergunta do usuário em vetor (embedding).
+#    3. Retorna os trechos de texto (chunks) mais similares.
+#
+# 📥 INPUTS:
+#    - collection_name (str): Nome do dataset (ex: "direito_constitucional").
+#    - query_text (str): A pergunta do usuário.
+#
+# 📤 OUTPUTS:
+#    - list: Uma lista de strings contendo os trechos encontrados.
+# ==============================================================================
 
 import sys
 import chromadb
 from chromadb.utils import embedding_functions
-import config  # <--- Importando nossas configurações centralizadas
+import config  # Importa configurações centralizadas (config.py)
 
 class Retriever:
-    def __init__(self, collection_name):
+    def __init__(self, collection_name=None):
+        """
+        Inicializa a conexão com o banco ChromaDB.
+        Nota: collection_name pode ser passado aqui ou no método search.
+        """
         self.collection_name = collection_name
         self.db_path = config.CHROMA_DB_PATH
         self.client = None
@@ -21,43 +34,63 @@ class Retriever:
         self._initialize()
 
     def _initialize(self):
+        """Configura cliente Chroma e função de embedding."""
         try:
-            # Conecta ao ChromaDB usando o caminho do config.py
+            # Conecta ao ChromaDB (modo persistente em disco)
             self.client = chromadb.PersistentClient(path=self.db_path)
             
-            # Define a função de embedding (usa modelo local para economizar)
-            # Nota: Mantemos este hardcoded por enquanto pois é específico do Chroma
+            # Define o modelo de embedding (Local - HuggingFace)
+            # Deve ser o mesmo usado na indexação (semantic_encoder)
             self.ef = embedding_functions.SentenceTransformerEmbeddingFunction(
                 model_name="paraphrase-multilingual-MiniLM-L12-v2"
             )
             
-            # Obtém a coleção específica (ex: direito ou sintético)
-            self.collection = self.client.get_collection(
-                name=self.collection_name, 
-                embedding_function=self.ef
-            )
-            print(f"   🔍 Conectado à coleção '{self.collection_name}' (Docs: {self.collection.count()})")
+            # Se um nome de coleção foi passado na inicialização, conecta agora
+            if self.collection_name:
+                self._load_collection(self.collection_name)
             
         except Exception as e:
             print(f"❌ Erro ao inicializar Retriever: {e}")
-            # Em produção, poderíamos logar isso em vez de sair, mas para dev está ok
-            # sys.exit(1) 
 
-    def search(self, query_text, n_results=5):
-        """Busca os top-k chunks mais similares à pergunta"""
+    def _load_collection(self, name):
+        """Carrega uma coleção específica."""
         try:
+            self.collection = self.client.get_collection(
+                name=name, 
+                embedding_function=self.ef
+            )
+            # print(f"🔍 Conectado à coleção '{name}'") # (Opcional: verboso)
+        except Exception as e:
+            print(f"⚠️ Erro ao carregar coleção '{name}': {e}")
+            self.collection = None
+
+    def search(self, query_text, collection_name=None, n_results=5):
+        """
+        Realiza a busca vetorial.
+        """
+        try:
+            # Permite trocar de coleção dinamicamente na hora da busca
+            if collection_name and collection_name != self.collection_name:
+                self.collection_name = collection_name
+                self._load_collection(collection_name)
+
             if not self.collection:
-                print("⚠️ Coleção não inicializada.")
+                print("⚠️ Nenhuma coleção carregada para busca.")
                 return []
 
+            # Executa a query no Chroma
             results = self.collection.query(
                 query_texts=[query_text],
                 n_results=n_results
             )
-            # Retorna apenas a lista de textos (documents)
-            # O Chroma retorna uma lista de listas, por isso pegamos o [0]
-            return results['documents'][0]
+            
+            # O Chroma retorna: {'documents': [['texto1', 'texto2']], ...}
+            # Retornamos a lista plana de documentos
+            if results and results['documents']:
+                return results['documents'][0]
+            
+            return []
             
         except Exception as e:
-            print(f"❌ Erro na busca: {e}")
+            print(f"❌ Erro na busca vetorial: {e}")
             return []
